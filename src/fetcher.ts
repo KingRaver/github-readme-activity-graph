@@ -11,7 +11,7 @@ import {
     CreatedAtApiResponse,
     StreakQueryResponse,
 } from 'src/interfaces/interface';
-import { calculateStreaks } from './utils';
+import { calculateStreaks, dropFutureDays } from './utils';
 
 dotenv.config();
 
@@ -190,42 +190,45 @@ export class Fetcher {
                     const weeks =
                         apiResponse.data.data.user.contributionsCollection.contributionCalendar
                             .weeks;
-                    // get day-contribution data
-                    weeks.map((week: Week) =>
-                        week.contributionDays.map((contributionDay: ContributionDay) => {
-                            contributionDay.date = moment(contributionDay.date, moment.ISO_8601)
-                                .date()
-                                .toString();
-                            userData.contributions.push(contributionDay);
-                        }),
-                    );
+                    const isCustomRange = Boolean(customFromDate && customToDate);
+                    let calendarDays: ContributionDay[] = [];
+                    weeks.forEach((week: Week) => calendarDays.push(...week.contributionDays));
 
-                    // if 32nd entry is 0 means:
-                    // either the day hasn't really started
-                    // or the user hasn't contributed today
-                    const length = userData.contributions.length;
-                    if (!(customFromDate && customToDate)) {
-                        if (userData.contributions[length - 1].contributionCount === 0) {
-                            userData.contributions.pop();
-                        }
-                        const extra = userData.contributions.length - days;
-                        userData.contributions.splice(0, extra);
+                    if (!isCustomRange) {
+                        calendarDays = dropFutureDays(calendarDays);
+                        // an empty last day is today: it hasn't really started
+                        // or the user hasn't contributed yet
+                        if (calendarDays[calendarDays.length - 1].contributionCount === 0)
+                            calendarDays.pop();
+                    }
+                    // full date of the last day shown, read before dates are cut to day-of-month
+                    const lastDate = calendarDays[calendarDays.length - 1].date;
+
+                    // get day-contribution data
+                    const toDayOfMonth = (contributionDay: ContributionDay) => {
+                        contributionDay.date = moment(contributionDay.date, moment.ISO_8601)
+                            .date()
+                            .toString();
+                        return contributionDay;
+                    };
+                    userData.contributions = calendarDays.map(toDayOfMonth);
+                    if (!isCustomRange) {
+                        userData.contributions.splice(0, userData.contributions.length - days);
                     }
 
                     if (previous && apiResponse.data.data.userPrevious) {
-                        const previousYearContributions: ContributionDay[] = [];
-                        apiResponse.data.data.userPrevious.contributionsCollection.contributionCalendar.weeks.map(
-                            (week: Week) =>
-                                week.contributionDays.map((contributionDay: ContributionDay) => {
-                                    contributionDay.date = moment(
-                                        contributionDay.date,
-                                        moment.ISO_8601,
-                                    )
-                                        .date()
-                                        .toString();
-                                    previousYearContributions.push(contributionDay);
-                                }),
+                        // end the ghost line on the same date a year earlier
+                        const previousLastDate = moment
+                            .utc(lastDate)
+                            .subtract(1, 'year')
+                            .format('YYYY-MM-DD');
+                        const previousDays: ContributionDay[] = [];
+                        apiResponse.data.data.userPrevious.contributionsCollection.contributionCalendar.weeks.forEach(
+                            (week: Week) => previousDays.push(...week.contributionDays),
                         );
+                        const previousYearContributions = previousDays
+                            .filter((day) => day.date <= previousLastDate)
+                            .map(toDayOfMonth);
                         // align the ghost line's length to the current window's
                         const extra =
                             previousYearContributions.length - userData.contributions.length;

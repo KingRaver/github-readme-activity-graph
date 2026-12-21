@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [2026-12-21]
+
+### Fixed
+
+- Current Streak no longer drops to 0 before the day's first contribution. The fetch window ends a
+  day ahead, so GitHub could return an empty "tomorrow", which hid the streak behind two empty days.
+- The activity graph no longer ends on a zero for a day with no contributions yet, and the
+  `compare=year` line now ends on the same date a year earlier.
+
 ## [2026-10-28]
 
 ### Added

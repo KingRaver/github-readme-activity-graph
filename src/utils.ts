@@ -20,14 +20,26 @@ export const movingAverage = (values: number[], window = 7): number[] =>
         return slice.reduce((sum, value) => sum + value, 0) / slice.length;
     });
 
+// Both fetch windows end a day ahead of this server's clock, so GitHub can return a day that
+// hasn't started yet. Drop those empty days so the last entry is today. A later day that has
+// contributions is kept: GitHub dated it ahead of UTC.
+export const dropFutureDays = (days: ContributionDay[]) => {
+    const today = moment.utc().format('YYYY-MM-DD');
+    let end = days.length;
+    while (end > 0 && days[end - 1].contributionCount === 0 && days[end - 1].date > today) end--;
+    return days.slice(0, end);
+};
+
 // `days` must be one entry per calendar day, in chronological order, with no gaps -
 // exactly what GitHub's contributionCalendar returns for a given window.
 export const calculateStreaks = (days: ContributionDay[]) => {
     const totalContributions = days.reduce((sum, day) => sum + day.contributionCount, 0);
 
+    const elapsedDays = dropFutureDays(days);
+
     let longestStreak = 0;
     let running = 0;
-    for (const day of days) {
+    for (const day of elapsedDays) {
         running = day.contributionCount > 0 ? running + 1 : 0;
         longestStreak = Math.max(longestStreak, running);
     }
@@ -36,11 +48,11 @@ export const calculateStreaks = (days: ContributionDay[]) => {
     // contributions, it may simply not have happened yet - skip only that one day
     // so an empty "today" doesn't zero out a streak that's still alive as of yesterday.
     let currentStreak = 0;
-    let index = days.length - 1;
-    if (index >= 0 && days[index].contributionCount === 0) {
+    let index = elapsedDays.length - 1;
+    if (index >= 0 && elapsedDays[index].contributionCount === 0) {
         index--;
     }
-    for (; index >= 0 && days[index].contributionCount > 0; index--) {
+    for (; index >= 0 && elapsedDays[index].contributionCount > 0; index--) {
         currentStreak++;
     }
 
