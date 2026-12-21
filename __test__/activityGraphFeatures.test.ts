@@ -142,6 +142,45 @@ describe('fetchContributions with compareYear', () => {
         expect(data.previousYearContributions).toHaveLength(data.contributions.length);
     });
 
+    it('ends at yesterday, in both lines, when neither today nor tomorrow has data', async () => {
+        jest.useFakeTimers().setSystemTime(new Date('2024-01-04T02:54:00Z'));
+        const calendar = (year: number) => ({
+            contributionCalendar: {
+                weeks: [
+                    {
+                        contributionDays: [
+                            { contributionCount: 1, date: `${year}-01-02` },
+                            { contributionCount: 2, date: `${year}-01-03` },
+                            { contributionCount: 0, date: `${year}-01-04` },
+                            { contributionCount: 0, date: `${year}-01-05` },
+                        ],
+                    },
+                ],
+            },
+        });
+        const fetcher = new Fetcher('someone');
+        // @ts-ignore: mocking private method
+        fetcher.fetch = jest.fn().mockResolvedValue({
+            data: {
+                data: {
+                    user: { name: 'Someone', contributionsCollection: calendar(2024) },
+                    userPrevious: { contributionsCollection: calendar(2023) },
+                },
+            },
+        });
+
+        const data = (await fetcher.fetchContributions(
+            2,
+            undefined,
+            undefined,
+            true,
+        )) as UserDetails;
+        jest.useRealTimers();
+
+        expect(data.contributions.map((d) => d.date)).toEqual(['2', '3']);
+        expect(data.previousYearContributions?.map((d) => d.date)).toEqual(['2', '3']);
+    });
+
     it('omits previousYearContributions when compareYear is not requested', async () => {
         const fetcher = new Fetcher('someone');
         // @ts-ignore: mocking private method

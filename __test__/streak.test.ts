@@ -32,6 +32,25 @@ describe('calculateStreaks', () => {
         expect(calculateStreaks(days).longestStreak).toBe(2);
     });
 
+    it('ignores a day that has not started yet', () => {
+        jest.useFakeTimers().setSystemTime(new Date('2024-01-04T02:54:00Z'));
+        const days = [
+            day('2024-01-02', 1),
+            day('2024-01-03', 1),
+            day('2024-01-04', 0), // today
+            day('2024-01-05', 0), // tomorrow, returned because the window ends a day ahead
+        ];
+        expect(calculateStreaks(days).currentStreak).toBe(2);
+        jest.useRealTimers();
+    });
+
+    it('keeps a day dated ahead of UTC that already has contributions', () => {
+        jest.useFakeTimers().setSystemTime(new Date('2024-01-04T23:00:00Z'));
+        const days = [day('2024-01-04', 1), day('2024-01-05', 1)];
+        expect(calculateStreaks(days).currentStreak).toBe(2);
+        jest.useRealTimers();
+    });
+
     it('carries a streak across a year boundary with no gap', () => {
         const days = [
             day('2023-12-29', 1),
@@ -143,8 +162,14 @@ describe('Fetcher.fetchStreakData', () => {
                                     weeks: [
                                         {
                                             contributionDays: [
-                                                { contributionCount: 1, date: `${currentYear}-01-01` },
-                                                { contributionCount: 0, date: `${currentYear}-01-02` },
+                                                {
+                                                    contributionCount: 1,
+                                                    date: `${currentYear}-01-01`,
+                                                },
+                                                {
+                                                    contributionCount: 0,
+                                                    date: `${currentYear}-01-02`,
+                                                },
                                             ],
                                         },
                                     ],
